@@ -1,0 +1,478 @@
+-- Lero Hub v5.0 | Mobile Only | Delta Executor
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local Lighting = game:GetService("Lighting")
+local CoreGui = game:GetService("CoreGui")
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local humanoid = character:WaitForChild("Humanoid")
+local rootPart = character:WaitForChild("HumanoidRootPart")
+player.CharacterAdded:Connect(function(char)
+	character = char
+	humanoid = char:WaitForChild("Humanoid")
+	rootPart = char:WaitForChild("HumanoidRootPart")
+	task.wait(0.2)
+	cacheOriginalAnimations()
+end)
+
+-- ==================== PLATFORM: FORCE MOBILE ====================
+local PLATFORM = "MOBILE"
+
+-- ==================== DESYNC ====================
+local FFlags = {
+	DisableDPIScale = true,
+	S2PhysicsSenderRate = 15000,
+	AngularVelociryLimit = 360,
+	StreamJobNOUVolumeCap = 2147483647,
+	GameNetDontSendRedundantDeltaPositionMillionth = 1,
+	TimestepArbiterOmegaThou = 1073741823,
+	MaxMissedWorldStepsRemembered = -2147483648,
+	GameNetPVHeaderRotationalVelocityZeroCutoffExponent = -5000,
+	PhysicsSenderMaxBandwidthBps = 20000,
+	LargeReplicatorSerializeWrite4 = true,
+	MaxAcceptableUpdateDelay = 1,
+	ServerMaxBandwith = 52,
+	InterpolationFrameRotVelocityThresholdMillionth = 5,
+	GameNetDontSendRedundantNumTimes = 1,
+	StreamJobNOUVolumeLengthCap = 2147483647,
+	CheckPVLinearVelocityIntegrateVsDeltaPositionThresholdPercent = 1,
+	TimestepArbiterHumanoidTurningVelThreshold = 1,
+	MaxTimestepMultiplierAcceleration = 2147483647,
+	SimOwnedNOUCountThresholdMillionth = 2147483647,
+	SimExplicitlyCappedTimestepMultiplier = 2147483646,
+	TimestepArbiterVelocityCriteriaThresholdTwoDt = 2147483646,
+	CheckPVCachedVelThresholdPercent = 10,
+	ReplicationFocusNouExtentsSizeCutoffForPauseStuds = 2147483647,
+	InterpolationFramePositionThresholdMillionth = 5,
+	DebugSendDistInSteps = -2147483648,
+	LargeReplicatorEnabled9 = true,
+	CheckPVDifferencesForInterpolationMinRotVelThresholdRadsPerSecHundredth = 1,
+	LargeReplicatorWrite5 = true,
+	NextGenReplicatorEnabledWrite4 = true,
+	MaxTimestepMultiplierContstraint = 2147483647,
+	MaxTimestepMultiplierBuoyancy = 2147483647,
+	MaxDataPacketPerSend = 2147483647,
+	LargeReplicatorRead5 = true,
+	CheckPVDifferencesForInterpolationMinVelThresholdStudsPerSecHundredth = 1,
+	TimestepArbiterHumanoidLinearVelThreshold = 1,
+	WorldStepMax = 30,
+	InterpolationFrameVelocityThresholdMillionth = 5,
+	LargeReplicatorSerializeRead3 = true,
+	GameNetPVHeaderLinearVelocityZeroCutoffExponent = -5000,
+	CheckPVCachedRotVelThresholdPercent = 10,
+}
+local function setFlags()
+	for name, value in pairs(FFlags) do
+		pcall(function()
+			setfflag(tostring(name), tostring(value))
+		end)
+	end
+end
+local function respawn(plr)
+	local rcdEnabled = false
+	if gethidden then
+		pcall(function()
+			rcdEnabled = gethidden(workspace, 'RejectCharacterDeletions')
+				~= Enum.RejectCharacterDeletions.Disabled
+		end)
+	end
+	if rcdEnabled and replicatesignal then
+		replicatesignal(plr.ConnectDiedSignalBackend)
+		task.wait(Players.RespawnTime - 0.1)
+		replicatesignal(plr.Kill)
+	else
+		local char = plr.Character
+		local hum = char:FindFirstChildWhichIsA('Humanoid')
+		if hum then hum:ChangeState(Enum.HumanoidStateType.Dead) end
+		char:ClearAllChildren()
+		local newChar = Instance.new('Model')
+		newChar.Parent = workspace
+		plr.Character = newChar
+		task.wait()
+		plr.Character = char
+		newChar:Destroy()
+	end
+end
+
+-- ==================== ANIMATIONS ====================
+local originalAnimIds = {}
+local animateScript = nil
+local ANIM_TYPES = {"walk","run","jump","fall","idle","toolnone"}
+local function cacheOriginalAnimations()
+	local char = player.Character
+	if not char then return end
+	animateScript = char:FindFirstChild("Animate")
+	if not animateScript then return end
+	originalAnimIds = {}
+	for _, animType in ipairs(ANIM_TYPES) do
+		local folder = animateScript:FindFirstChild(animType)
+		if folder then
+			originalAnimIds[animType] = {}
+			for _, anim in ipairs(folder:GetChildren()) do
+				if anim:IsA("Animation") then
+					originalAnimIds[animType][anim.Name] = anim.AnimationId
+				end
+			end
+		end
+	end
+end
+local function disableAnimations()
+	if not animateScript then return end
+	for _, animType in ipairs(ANIM_TYPES) do
+		local folder = animateScript:FindFirstChild(animType)
+		if folder then
+			for _, anim in ipairs(folder:GetChildren()) do
+				if anim:IsA("Animation") then anim.AnimationId = "" end
+			end
+		end
+	end
+	local char = player.Character
+	if char then
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		if hum then
+			for _, track in ipairs(hum:GetPlayingAnimationTracks()) do
+				track:Stop(0)
+			end
+		end
+	end
+end
+local function restoreAnimations()
+	local char = player.Character
+	if not char then return end
+	animateScript = char:FindFirstChild("Animate")
+	if not animateScript then return end
+	for animType, anims in pairs(originalAnimIds) do
+		local folder = animateScript:FindFirstChild(animType)
+		if folder then
+			for animName, animId in pairs(anims) do
+				local anim = folder:FindFirstChild(animName)
+				if anim and anim:IsA("Animation") then
+					anim.AnimationId = animId
+				end
+			end
+		end
+	end
+end
+
+-- ==================== STATE ====================
+local NORMAL_SPEED = 59
+local CARRY_SPEED = 29
+local LAGGER_NORMAL = 30
+local LAGGER_CARRY = 13
+local state = {
+	speedOn = false,
+	lagMode = false,
+	carryMode = false,
+	autoLeft = false,
+	autoRight = false,
+	fpsBoost = false,
+	instaGrab = false,
+	infJump = false,
+	antiRag = false,
+	medusa = false,
+	antiMedusa = false,
+	autoBat = false,
+	animDisable = false,
+	lockOn = false,
+	lockedTarget = nil,
+}
+local LEFT_POS = Vector3.new(-50, 0, 0)
+local RIGHT_POS = Vector3.new(50, 0, 0)
+local COLLECT_POS = Vector3.new(0, 0, 10)
+
+-- ==================== HELPERS ====================
+local function hasBrainrot()
+	for _, item in ipairs(character:GetChildren()) do
+		if item:IsA("Tool") and item.Name:lower():find("brainrot") then
+			return true
+		end
+	end
+	return false
+end
+local function getCurrentSpeed()
+	if state.lagMode then
+		return state.carryMode and LAGGER_CARRY or LAGGER_NORMAL
+	end
+	return state.carryMode and CARRY_SPEED or NORMAL_SPEED
+end
+local function dropBrainrot() humanoid:UnequipTools() end
+local function tpDown()
+	rootPart.CFrame = rootPart.CFrame + Vector3.new(0, -8, 0)
+end
+local function instaReset() respawn(player) end
+local function maxFps()
+	Lighting.GlobalShadows = false
+	Lighting.FogEnd = 1e6
+	for _, e in ipairs(Lighting:GetChildren()) do
+		pcall(function() e.Enabled = false end)
+	end
+	for _, obj in ipairs(workspace:GetDescendants()) do
+		pcall(function()
+			if obj:IsA("ParticleEmitter") or obj:IsA("Fire")
+				or obj:IsA("Smoke") or obj:IsA("Sparkles") then
+				obj.Enabled = false
+			elseif obj:IsA("BasePart") then
+				obj.CastShadow = false
+				obj.Material = Enum.Material.SmoothPlastic
+			elseif obj:IsA("Decal") or obj:IsA("Texture") then
+				obj.Transparency = 1
+			end
+		end)
+	end
+	settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+end
+local function restoreFps()
+	Lighting.GlobalShadows = true
+	settings().Rendering.QualityLevel = Enum.QualityLevel.Automatic
+	for _, e in ipairs(Lighting:GetChildren()) do
+		pcall(function() e.Enabled = true end)
+	end
+end
+
+-- ==================== INFINITE JUMP ====================
+UIS.JumpRequest:Connect(function()
+	if state.infJump then
+		humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+	end
+end)
+
+-- ==================== MAIN LOOP ====================
+RunService.Heartbeat:Connect(function()
+	if not character or not humanoid or humanoid.Health <= 0 then return end
+	state.carryMode = hasBrainrot()
+	if state.speedOn then humanoid.WalkSpeed = getCurrentSpeed() end
+	if state.antiRag then
+		if humanoid:GetState() == Enum.HumanoidStateType.FallingDown then
+			humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+		end
+	end
+	local frozen = character:FindFirstChild("Frozen") or character:FindFirstChild("Stunned")
+	if frozen and (state.medusa or state.antiMedusa) then
+		frozen:Destroy()
+		tpDown()
+		task.wait(0.2)
+		rootPart.CFrame = rootPart.CFrame + Vector3.new(0, 8, 0)
+	end
+	if state.instaGrab then
+		for _, obj in ipairs(workspace:GetDescendants()) do
+			if obj:IsA("BasePart") and obj.Name:lower():find("brainrot") then
+				if (rootPart.Position - obj.Position).Magnitude < 20 then
+					obj.CFrame = rootPart.CFrame
+				end
+			end
+		end
+	end
+	if state.autoBat then
+		for _, p in ipairs(Players:GetPlayers()) do
+			if p ~= player and p.Character then
+				local hr = p.Character:FindFirstChild("HumanoidRootPart")
+				if hr and (rootPart.Position - hr.Position).Magnitude < 6 then
+					for _, tool in ipairs(character:GetChildren()) do
+						if tool:IsA("Tool") and tool.Name:lower():find("bat") then
+							local re = tool:FindFirstChild("RemoteEvent")
+							if re then re:FireServer() end
+						end
+					end
+				end
+			end
+		end
+	end
+	if state.animDisable then disableAnimations() end
+	if state.lockOn and state.lockedTarget then
+		local tc = state.lockedTarget.Character
+		if tc and tc:FindFirstChild("HumanoidRootPart") then
+			local tp = tc.HumanoidRootPart.Position
+			if (rootPart.Position - tp).Magnitude > 4 then
+				humanoid:MoveTo(tp)
+			end
+			rootPart.CFrame = CFrame.lookAt(rootPart.Position,
+				Vector3.new(tp.X, rootPart.Position.Y, tp.Z))
+		end
+	elseif state.autoLeft then
+		humanoid:MoveTo(hasBrainrot() and COLLECT_POS or LEFT_POS)
+	elseif state.autoRight then
+		humanoid:MoveTo(hasBrainrot() and COLLECT_POS or RIGHT_POS)
+	end
+end)
+
+-- ==================== GUI ====================
+local gui = Instance.new("ScreenGui")
+gui.Name = "LeroHubV5"
+gui.ResetOnSpawn = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+pcall(function() gui.Parent = CoreGui end)
+if not gui.Parent then gui.Parent = player.PlayerGui end
+
+local C = {
+	bg      = Color3.fromRGB(8, 8, 12),
+	panel   = Color3.fromRGB(16, 16, 22),
+	accent  = Color3.fromRGB(220, 40, 40),
+	btn     = Color3.fromRGB(24, 24, 32),
+	white   = Color3.fromRGB(255,255,255),
+	grey    = Color3.fromRGB(130,130,140),
+	green   = Color3.fromRGB(40, 200, 80),
+}
+
+-- ==================== MAIN UI (MOBILE) ====================
+local function buildMainUI()
+	-- Top bar
+	local topBar = Instance.new("Frame")
+	topBar.Size = UDim2.new(1, 0, 0, 38)
+	topBar.BackgroundColor3 = Color3.fromRGB(4, 4, 8)
+	topBar.BorderSizePixel = 0
+	topBar.Parent = gui
+
+	local barLine = Instance.new("Frame")
+	barLine.Size = UDim2.new(1, 0, 0, 2)
+	barLine.Position = UDim2.new(0, 0, 1, -2)
+	barLine.BorderSizePixel = 0
+	barLine.Parent = topBar
+	local barGrad = Instance.new("UIGradient")
+	barGrad.Color = ColorSequence.new{
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(0,0,0)),
+		ColorSequenceKeypoint.new(0.3, C.accent),
+		ColorSequenceKeypoint.new(0.7, C.accent),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(0,0,0)),
+	}
+	barGrad.Parent = barLine
+	RunService.RenderStepped:Connect(function()
+		barGrad.Rotation = (tick() * 60) % 360
+	end)
+
+	local logo = Instance.new("TextLabel")
+	logo.Size = UDim2.new(0, 130, 1, 0)
+	logo.Position = UDim2.new(0, 10, 0, 0)
+	logo.BackgroundTransparency = 1
+	logo.Font = Enum.Font.GothamBold
+	logo.TextSize = 15
+	logo.TextXAlignment = Enum.TextXAlignment.Left
+	logo.TextColor3 = C.white
+	logo.Text = "🔴 LERO HUB"
+	logo.Parent = topBar
+
+	local speedLbl = Instance.new("TextLabel")
+	speedLbl.Size = UDim2.new(0, 160, 1, 0)
+	speedLbl.Position = UDim2.new(0.5, -80, 0, 0)
+	speedLbl.BackgroundTransparency = 1
+	speedLbl.Font = Enum.Font.GothamBold
+	speedLbl.TextSize = 13
+	speedLbl.TextColor3 = C.white
+	speedLbl.Text = "Speed: 16.0"
+	speedLbl.Parent = topBar
+
+	local fpsLbl = Instance.new("TextLabel")
+	fpsLbl.Size = UDim2.new(0, 160, 1, 0)
+	fpsLbl.Position = UDim2.new(1, -165, 0, 0)
+	fpsLbl.BackgroundTransparency = 1
+	fpsLbl.Font = Enum.Font.Gotham
+	fpsLbl.TextSize = 11
+	fpsLbl.TextColor3 = C.grey
+	fpsLbl.Text = "FPS: -- | PING: --ms"
+	fpsLbl.Parent = topBar
+
+	local frameCount, lastFps = 0, 0
+	RunService.RenderStepped:Connect(function()
+		frameCount += 1
+		if tick() - lastFps >= 1 then
+			local fps = frameCount; frameCount = 0; lastFps = tick()
+			local ping = math.floor((player:GetNetworkPing and player:GetNetworkPing() or 0)*1000)
+			fpsLbl.Text = string.format("FPS: %d | PING: %dms", fps, ping)
+		end
+		if humanoid then
+			speedLbl.Text = string.format("Speed: %.1f", humanoid.WalkSpeed)
+			speedLbl.TextColor3 = state.speedOn and C.accent or C.white
+		end
+	end)
+
+	-- Right panel (touch buttons)
+	local rightPanel = Instance.new("Frame")
+	rightPanel.Size = UDim2.new(0, 115, 0, 440)
+	rightPanel.Position = UDim2.new(1, -123, 0.5, -220)
+	rightPanel.BackgroundTransparency = 1
+	rightPanel.Parent = gui
+
+	local rightList = Instance.new("UIListLayout")
+	rightList.SortOrder = Enum.SortOrder.LayoutOrder
+	rightList.Padding = UDim.new(0, 5)
+	rightList.Parent = rightPanel
+
+	local function makeRightBtn(label, isToggle, callback)
+		local btn = Instance.new("TextButton")
+		btn.Size = UDim2.new(1, 0, 0, 48)
+		btn.BackgroundColor3 = C.btn
+		btn.TextColor3 = C.white
+		btn.Font = Enum.Font.GothamBold
+		btn.TextSize = 12
+		btn.Text = label
+		btn.BorderSizePixel = 0
+		btn.Parent = rightPanel
+		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
+		local stripe = Instance.new("Frame")
+		stripe.Size = UDim2.new(0, 3, 0.5, 0)
+		stripe.Position = UDim2.new(0, 0, 0.25, 0)
+		stripe.BackgroundColor3 = C.accent
+		stripe.BorderSizePixel = 0
+		stripe.Parent = btn
+		Instance.new("UICorner", stripe).CornerRadius = UDim.new(0, 2)
+		if isToggle then
+			local active = false
+			local ind = Instance.new("Frame")
+			ind.Size = UDim2.new(0, 8, 0, 8)
+			ind.Position = UDim2.new(1, -14, 0.5, -4)
+			ind.BackgroundColor3 = C.grey
+			ind.BorderSizePixel = 0
+			ind.Parent = btn
+			Instance.new("UICorner", ind).CornerRadius = UDim.new(0.5, 0)
+			btn.MouseButton1Click:Connect(function()
+				active = not active
+				ind.BackgroundColor3 = active and C.green or C.grey
+				btn.TextColor3 = active and C.white or C.grey
+				callback(active, btn)
+			end)
+		else
+			btn.MouseButton1Click:Connect(function()
+				TweenService:Create(btn, TweenInfo.new(0.1), {BackgroundColor3 = C.accent}):Play()
+				task.wait(0.12)
+				TweenService:Create(btn, TweenInfo.new(0.1), {BackgroundColor3 = C.btn}):Play()
+				callback(false, btn)
+			end)
+		end
+		return btn
+	end
+
+	makeRightBtn("SPEED",      true,  function(s) state.speedOn = s; if not s then humanoid.WalkSpeed = 16 end end)
+	makeRightBtn("AUTO LEFT",  true,  function(s) state.autoLeft = s; state.autoRight = false end)
+	makeRightBtn("AUTO RIGHT", true,  function(s) state.autoRight = s; state.autoLeft = false end)
+	makeRightBtn("LAG MODE",   true,  function(s) state.lagMode = s end)
+	makeRightBtn("INF JUMP",   true,  function(s) state.infJump = s end)
+	makeRightBtn("AUTO BAT",   true,  function(s) state.autoBat = s end)
+	makeRightBtn("LOCK ON",    true,  function(s)
+		state.lockOn = s
+		if s then
+			local nearest, shortest = nil, math.huge
+			for _, p in ipairs(Players:GetPlayers()) do
+				if p ~= player and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+					local d = (rootPart.Position - p.Character.HumanoidRootPart.Position).Magnitude
+					if d < shortest then shortest = d; nearest = p end
+				end
+			end
+			state.lockedTarget = nearest
+		end
+	end)
+	makeRightBtn("ANTI RAG",   true,  function(s) state.antiRag = s end)
+	makeRightBtn("FPS BOOST",  true,  function(s) state.fpsBoost = s; if s then maxFps() else restoreFps() end end)
+	makeRightBtn("DROP",       false, function() dropBrainrot() end)
+	makeRightBtn("TP DOWN",    false, function() tpDown() end)
+	makeRightBtn("DESYNC",     false, function() setFlags(); respawn(player) end)
+	makeRightBtn("RESET",      false, function() instaReset() end)
+end
+
+-- ==================== INIT ====================
+local function init()
+	cacheOriginalAnimations()
+	buildMainUI()
+end
+
+init()
