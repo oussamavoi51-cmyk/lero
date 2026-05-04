@@ -1,23 +1,67 @@
--- Lero Hub v5.0 | Mobile Only | Delta Executor
+-- Lero Hub v5.0 | Mobile Only | Delta (FIXED)
+
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UIS = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 local Lighting = game:GetService("Lighting")
 local CoreGui = game:GetService("CoreGui")
+
 local player = Players.LocalPlayer
+
+-- attendre le perso correctement (important pour Delta)
 local character = player.Character or player.CharacterAdded:Wait()
 local humanoid = character:WaitForChild("Humanoid")
 local rootPart = character:WaitForChild("HumanoidRootPart")
+
+-- ===== ANIMATIONS =====
+local originalAnimIds = {}
+local animateScript
+local ANIM_TYPES = {"walk","run","jump","fall","idle","toolnone"}
+
+local function cacheOriginalAnimations()
+	local char = player.Character or player.CharacterAdded:Wait()
+	if not char then return end
+	
+	animateScript = char:FindFirstChild("Animate")
+	if not animateScript then 
+		warn("Animate pas trouvé")
+		return 
+	end
+
+	originalAnimIds = {}
+
+	for _, animType in ipairs(ANIM_TYPES) do
+		local folder = animateScript:FindFirstChild(animType)
+		if folder then
+			originalAnimIds[animType] = {}
+
+			for _, anim in ipairs(folder:GetChildren()) do
+				if anim:IsA("Animation") then
+					originalAnimIds[animType][anim.Name] = anim.AnimationId
+				end
+			end
+		end
+	end
+	
+	print("Animations sauvegardées ✅")
+end
+
+-- 🔥 appel direct (important)
+cacheOriginalAnimations()
+
+-- ===== RESPAWN SUPPORT =====
 player.CharacterAdded:Connect(function(char)
 	character = char
 	humanoid = char:WaitForChild("Humanoid")
 	rootPart = char:WaitForChild("HumanoidRootPart")
-	task.wait(0.2)
+	
+	task.wait(0.2) -- laisse le temps à Animate de charger
+	
 	cacheOriginalAnimations()
 end)
 
--- ==================== PLATFORM: FORCE MOBILE ====================
+-- ===== PLATFORM =====
 local PLATFORM = "MOBILE"
 
 -- ==================== DESYNC ====================
@@ -34,7 +78,38 @@ local FFlags = {
 	LargeReplicatorSerializeWrite4 = true,
 	MaxAcceptableUpdateDelay = 1,
 	ServerMaxBandwith = 52,
-	InterpolationFrameRotVelocityThresholdMillionth = 5,
+}
+
+print("Lero Hub chargé 🚀")player.CharacterAdded:Connect(function(char)
+	character = char
+	humanoid = char:WaitForChild("Humanoid")
+	rootPart = char:WaitForChild("HumanoidRootPart")
+	
+	task.wait(0.2) -- laisse le temps à Animate de charger
+	
+	cacheOriginalAnimations()
+end)
+
+-- ===== PLATFORM =====
+local PLATFORM = "MOBILE"
+
+-- ==================== DESYNC ====================
+local FFlags = {
+	DisableDPIScale = true,
+	S2PhysicsSenderRate = 15000,
+	AngularVelociryLimit = 360,
+	StreamJobNOUVolumeCap = 2147483647,
+	GameNetDontSendRedundantDeltaPositionMillionth = 1,
+	TimestepArbiterOmegaThou = 1073741823,
+	MaxMissedWorldStepsRemembered = -2147483648,
+	GameNetPVHeaderRotationalVelocityZeroCutoffExponent = -5000,
+	PhysicsSenderMaxBandwidthBps = 20000,
+	LargeReplicatorSerializeWrite4 = true,
+	MaxAcceptableUpdateDelay = 1,
+	ServerMaxBandwith = 52,
+}
+
+print("Lero Hub chargé 🚀")	InterpolationFrameRotVelocityThresholdMillionth = 5,
 	GameNetDontSendRedundantNumTimes = 1,
 	StreamJobNOUVolumeLengthCap = 2147483647,
 	CheckPVLinearVelocityIntegrateVsDeltaPositionThresholdPercent = 1,
